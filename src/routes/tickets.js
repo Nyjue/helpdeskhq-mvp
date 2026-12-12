@@ -6,7 +6,9 @@ const router = express.Router();
 function validate(body, { partial = false } = {}) {
   const errors = [];
   if (!partial || body.title !== undefined) {
-    if (typeof body.title !== 'string' || body.title.trim() === '') {
+    if (body.title !== undefined && typeof body.title !== 'string') {
+      errors.push('title must be text');
+    } else if (typeof body.title !== 'string' || body.title.trim() === '') {
       errors.push('title is required');
     } else if (body.title.length > 120) {
       errors.push('title must be 120 characters or less');
@@ -34,7 +36,11 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 // GET /api/tickets?status=open&priority=high&category=network&assignee=nbennett&q=vpn&sort=priority
 router.get('/', wrap(async (req, res) => {
-  const { status, priority, category, assignee, q, sort } = req.query;
+  // ?q=a&q=b turns into an array in Express; only accept plain strings
+  const pick = (v) => (Array.isArray(v) ? v[0] : v);
+  const [status, priority, category, assignee, q, sort] = ['status', 'priority', 'category', 'assignee', 'q', 'sort'].map(
+    (k) => (typeof pick(req.query[k]) === 'string' ? pick(req.query[k]) : undefined)
+  );
   const checks = [
     ['status', status, store.STATUSES],
     ['priority', priority, store.PRIORITIES],
