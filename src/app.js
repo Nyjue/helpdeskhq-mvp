@@ -9,7 +9,12 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Health check used by Docker / Cloud Run to confirm the service is up
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'helpdeskhq', time: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    service: 'helpdeskhq',
+    version: (process.env.APP_VERSION || 'dev').slice(0, 7),
+    time: new Date().toISOString(),
+  });
 });
 
 app.use('/api/tickets', ticketRoutes);
