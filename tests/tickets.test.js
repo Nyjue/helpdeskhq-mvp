@@ -14,7 +14,7 @@ before(async () => {
 
 after(() => server.close());
 
-beforeEach(() => store.reset());
+beforeEach(async () => store.reset());
 
 async function request(path, options = {}) {
   const res = await fetch(baseUrl + path, {
@@ -57,9 +57,9 @@ test('POST /api/tickets rejects an invalid priority', async () => {
 });
 
 test('GET /api/tickets lists newest first and filters by status', async () => {
-  store.create({ title: 'First' });
-  store.create({ title: 'Second' });
-  store.update(1, { status: 'closed' });
+  await store.create({ title: 'First' });
+  await store.create({ title: 'Second' });
+  await store.update(1, { status: 'closed' });
 
   const all = await request('/tickets');
   assert.deepEqual(all.body.map((t) => t.title), ['Second', 'First']);
@@ -70,20 +70,20 @@ test('GET /api/tickets lists newest first and filters by status', async () => {
 });
 
 test('PATCH /api/tickets/:id updates status', async () => {
-  store.create({ title: 'VPN down' });
+  await store.create({ title: 'VPN down' });
   const res = await request('/tickets/1', { method: 'PATCH', body: JSON.stringify({ status: 'in-progress' }) });
   assert.equal(res.status, 200);
   assert.equal(res.body.status, 'in-progress');
 });
 
 test('PATCH /api/tickets/:id rejects an invalid status', async () => {
-  store.create({ title: 'VPN down' });
+  await store.create({ title: 'VPN down' });
   const res = await request('/tickets/1', { method: 'PATCH', body: JSON.stringify({ status: 'done' }) });
   assert.equal(res.status, 400);
 });
 
 test('DELETE /api/tickets/:id removes the ticket', async () => {
-  store.create({ title: 'Delete me' });
+  await store.create({ title: 'Delete me' });
   const del = await request('/tickets/1', { method: 'DELETE' });
   assert.equal(del.status, 204);
   const get = await request('/tickets/1');
