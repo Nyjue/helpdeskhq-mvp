@@ -1,13 +1,21 @@
-name: CI
+name: CI/CD
 
+# Tests + Docker build run on every PR and every push.
+# Merges to main also deploy to Google Cloud Run, then smoke-test the live URL.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+
+env:
+  SERVICE: helpdeskhq
+  REGION: us-east1
 
 jobs:
   test:
+    name: Run tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,9 +29,66 @@ jobs:
       - run: npm test
 
   docker-build:
+    name: Build Docker image
     runs-on: ubuntu-latest
     needs: test
     steps:
       - uses: actions/checkout@v4
-      - name: Build Docker image
+      - name: Build image
         run: docker build -t helpdeskhq .
+      - name: Start container and check health endpoint
+        run: |
+          docker run -d -p 8080:8080 --name hdq helpdeskhq
+          for i in $(seq 1 15); do
+            curl -fs http://localhost:8080/api/health && exit 0
+            sleep 1
+          done
+          docker logs hdq
+          exit 1
+
+  deploy:
+    name: Deploy to Cloud Run
+    runs-on: ubuntu-latest
+    needs: [test, docker-build]
+    # Only deploy from main, never from PRs
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # If several merges land close together, only the newest deploy runs
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write # needed for keyless auth to Google Cloud
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy from source
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE }}
+          region: ${{ env.REGION }}
+          source: ./
+          flags: --allow-unauthenticated
+          env_vars: |
+            STORAGE=${{ vars.STORAGE || 'memory' }}
+            APP_VERSION=${{ github.sha }}
+
+      - name: Smoke test live URL
+        run: |
+          URL="${{ steps.deploy.outputs.url }}"
+          echo "Deployed to $URL"
+          curl -fs "$URL/api/health"
+          curl -fs "$URL/" | grep -q "HelpDeskHQ"
+
+      - name: Add live URL to job summary
+        run: echo "### 🚀 Live at ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
