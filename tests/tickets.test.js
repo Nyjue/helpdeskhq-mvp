@@ -94,3 +94,55 @@ test('unknown ticket returns 404', async () => {
   const res = await request('/tickets/999');
   assert.equal(res.status, 404);
 });
+
+test('POST /api/tickets accepts category and assignee', async () => {
+  const res = await request('/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Laptop won\'t boot', category: 'hardware', assignee: 'nbennett' }),
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.category, 'hardware');
+  assert.equal(res.body.assignee, 'nbennett');
+  assert.equal(res.body.notes[0].text, 'Ticket created');
+});
+
+test('POST /api/tickets rejects an invalid category', async () => {
+  const res = await request('/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Test', category: 'snacks' }),
+  });
+  assert.equal(res.status, 400);
+});
+
+test('status and assignee changes are recorded in the activity history', async () => {
+  await store.create({ title: 'VPN down' });
+  const res = await request('/tickets/1', {
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'closed', assignee: 'mlee', updatedBy: 'mlee' }),
+  });
+  const texts = res.body.notes.map((n) => n.text);
+  assert.ok(texts.includes('Status changed from Open to Closed'));
+  assert.ok(texts.includes('Assigned to mlee'));
+  assert.ok(res.body.closedAt, 'closedAt is set when closed');
+
+  const reopened = await request('/tickets/1', { method: 'PATCH', body: JSON.stringify({ status: 'open' }) });
+  assert.equal(reopened.body.closedAt, null);
+});
+
+test('POST /api/tickets/:id/notes adds a note', async () => {
+  await store.create({ title: 'Printer jammed' });
+  const res = await request('/tickets/1/notes', {
+    method: 'POST',
+    body: JSON.stringify({ text: 'Cleared the jam, testing now', author: 'nbennett' }),
+  });
+  assert.equal(res.status, 201);
+  const last = res.body.notes.at(-1);
+  assert.equal(last.text, 'Cleared the jam, testing now');
+  assert.equal(last.author, 'nbennett');
+});
+
+test('POST /api/tickets/:id/notes validates input and ticket', async () => {
+  await store.create({ title: 'Printer jammed' });
+  assert.equal((await request('/tickets/1/notes', { method: 'POST', body: JSON.stringify({ text: '  ' }) })).status, 400);
+  assert.equal((await request('/tickets/99/notes', { method: 'POST', body: JSON.stringify({ text: 'hi' }) })).status, 404);
+});
