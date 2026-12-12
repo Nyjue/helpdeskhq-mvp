@@ -15,7 +15,7 @@ env:
 
 jobs:
   test:
-    name: Run tests
+    name: Lint and test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +26,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Run tests with coverage report
         run: npm run test:coverage
 
