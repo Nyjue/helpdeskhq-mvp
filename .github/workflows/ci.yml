@@ -26,7 +26,8 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm test
+      - name: Run tests with coverage report
+        run: npm run test:coverage
 
   docker-build:
     name: Build Docker image
