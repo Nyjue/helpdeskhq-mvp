@@ -24,7 +24,7 @@ COMPUTE_SA="$PROJECT_NUMBER-compute@developer.gserviceaccount.com"
 echo ""
 echo "==> Enabling APIs (takes a minute)"
 gcloud services enable \
-  run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  compute.googleapis.com run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   firestore.googleapis.com
 
@@ -42,6 +42,11 @@ done
 
 echo ""
 echo "==> Letting Cloud Build build images and Cloud Run read/write Firestore"
+# The default compute account is created when the Compute API is enabled; give it a moment
+for i in $(seq 1 30); do
+  gcloud iam service-accounts describe "$COMPUTE_SA" >/dev/null 2>&1 && break
+  sleep 5
+done
 for ROLE in roles/cloudbuild.builds.builder roles/datastore.user; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member "serviceAccount:$COMPUTE_SA" --role "$ROLE" --condition=None >/dev/null
