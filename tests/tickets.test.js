@@ -190,3 +190,30 @@ test('notes are typed so the UI can tell people notes from activity events', asy
   const t = await store.addNote(1, { text: 'On my way', author: 'mlee' });
   assert.deepEqual(t.notes.map((n) => n.type), ['event', 'event', 'note']);
 });
+
+test('malformed JSON returns 400, not a server error', async () => {
+  const res = await fetch(baseUrl + '/tickets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{bad json',
+  });
+  assert.equal(res.status, 400);
+});
+
+test('repeated query params do not crash the list endpoint', async () => {
+  await store.create({ title: 'VPN down' });
+  const res = await request('/tickets?q=vpn&q=other');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.length, 1);
+});
+
+test('non-string title gets a clear error message', async () => {
+  const res = await request('/tickets', { method: 'POST', body: JSON.stringify({ title: 123 }) });
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.includes('title must be text'));
+});
+
+test('unknown API routes return JSON 404', async () => {
+  const res = await request('/nope');
+  assert.equal(res.status, 404);
+});
