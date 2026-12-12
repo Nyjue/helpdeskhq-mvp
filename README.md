@@ -23,10 +23,10 @@ Built as the final project for my Software Development course (Sprint 1 MVP).
 | Automated API tests (9 tests) | ✅ Done |
 | Dockerized | ✅ Done |
 | CI with GitHub Actions (tests + Docker build on every PR) | ✅ Done |
-| Deployed to Google Cloud Run | ✅ Manual deploy |
+| Deployed to Google Cloud Run | ✅ Done |
 | Persistent database | ⏭️ Sprint 2 (tickets are stored in memory for now and reset on restart) |
 | Login / user roles | ⏭️ Sprint 2 |
-| Automated deploy to Cloud Run from GitHub Actions | ⏭️ Sprint 2 |
+| Automated deploy to Cloud Run from GitHub Actions | ✅ Sprint 2 |
 
 ## Tech stack
 
@@ -62,8 +62,8 @@ helpdeskhq/
 Requires Node.js 20+.
 
 ```bash
-git clone https://github.com/Nyjue/helpdeskhq.git
-cd helpdeskhq
+git clone https://github.com/Nyjue/helpdeskhq-mvp.git
+cd helpdeskhq-mvp
 npm install
 npm start
 ```
@@ -120,6 +120,18 @@ curl -X POST http://localhost:8080/api/tickets \
   -H "Content-Type: application/json" \
   -d '{"title":"Cannot connect to VPN","priority":"high","requester":"jsmith"}'
 ```
+
+## CI/CD pipeline
+
+`.github/workflows/ci.yml` runs on every PR and every push to `main`:
+
+1. **Run tests**: `npm run test:coverage` (14 tests)
+2. **Build Docker image**: builds the image, starts it, and checks `/api/health`
+3. **Deploy to Cloud Run** (only on `main`): authenticates with Workload Identity Federation (no keys), deploys from source, then smoke-tests the live URL
+
+One-time setup: `bash scripts/setup-gcp.sh <GCP_PROJECT_ID>`
+
+See [docs/sprint-2-review.md](docs/sprint-2-review.md) for the Sprint 2 review and retro.
 
 ## Git workflow
 
