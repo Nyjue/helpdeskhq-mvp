@@ -27,7 +27,6 @@ app.use('/api', (req, res) => {
 });
 
 // Errors thrown from route handlers (e.g. database down) end up here
-// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   // Bad JSON or oversized bodies are the client's fault, not ours
   if (err.type === 'entity.parse.failed') {
