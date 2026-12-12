@@ -3,6 +3,8 @@
 
 const PRIORITIES = ['low', 'medium', 'high'];
 const STATUSES = ['open', 'in-progress', 'closed'];
+const CATEGORIES = ['hardware', 'software', 'network', 'account', 'other'];
+const STATUS_LABELS = { open: 'Open', 'in-progress': 'In progress', closed: 'Closed' };
 
 const backend =
   process.env.STORAGE === 'firestore'
@@ -24,16 +26,31 @@ async function get(id) {
   return backend.get(id);
 }
 
-async function create({ title, description = '', priority = 'medium', requester = '' }) {
+function note(text, author = 'system') {
+  return { text, author, createdAt: now() };
+}
+
+async function create({
+  title,
+  description = '',
+  priority = 'medium',
+  category = 'other',
+  requester = '',
+  assignee = '',
+}) {
   const ticket = {
     id: await backend.nextId(),
     title: title.trim(),
     description: description.trim(),
     priority,
+    category,
     status: 'open',
     requester: requester.trim(),
+    assignee: assignee.trim(),
+    notes: [note('Ticket created')],
     createdAt: now(),
     updatedAt: now(),
+    closedAt: null,
   };
   return backend.save(ticket);
 }
@@ -41,12 +58,37 @@ async function create({ title, description = '', priority = 'medium', requester 
 async function update(id, changes) {
   const ticket = await get(id);
   if (!ticket) return null;
-  const allowed = ['title', 'description', 'priority', 'status', 'requester'];
+  const before = { ...ticket };
+  const allowed = ['title', 'description', 'priority', 'category', 'status', 'requester', 'assignee'];
   for (const key of allowed) {
     if (changes[key] !== undefined) {
       ticket[key] = typeof changes[key] === 'string' ? changes[key].trim() : changes[key];
     }
   }
+
+  // Keep an activity history of the changes help desk staff care about
+  ticket.notes = ticket.notes || [];
+  const actor = (changes.updatedBy || '').trim() || 'system';
+  if (ticket.status !== before.status) {
+    ticket.notes.push(note(`Status changed from ${STATUS_LABELS[before.status]} to ${STATUS_LABELS[ticket.status]}`, actor));
+    ticket.closedAt = ticket.status === 'closed' ? now() : null;
+  }
+  if (ticket.assignee !== (before.assignee || '')) {
+    ticket.notes.push(note(ticket.assignee ? `Assigned to ${ticket.assignee}` : 'Unassigned', actor));
+  }
+  if (ticket.priority !== before.priority) {
+    ticket.notes.push(note(`Priority changed from ${before.priority} to ${ticket.priority}`, actor));
+  }
+
+  ticket.updatedAt = now();
+  return backend.save(ticket);
+}
+
+async function addNote(id, { text, author = '' }) {
+  const ticket = await get(id);
+  if (!ticket) return null;
+  ticket.notes = ticket.notes || [];
+  ticket.notes.push(note(text.trim(), author.trim() || 'anonymous'));
   ticket.updatedAt = now();
   return backend.save(ticket);
 }
@@ -62,19 +104,24 @@ async function reset() {
 
 async function seed() {
   if ((await backend.count()) > 0) return; // never overwrite real data
-  await create({ title: 'Cannot connect to VPN', description: 'GlobalProtect hangs on "connecting" since this morning.', priority: 'high', requester: 'jsmith' });
-  await create({ title: 'Password reset request', description: 'Locked out after too many attempts.', priority: 'medium', requester: 'mlee' });
-  await create({ title: 'Need second monitor', description: 'Requesting a second monitor for my desk.', priority: 'low', requester: 'tgarcia' });
+  await create({ title: 'Cannot connect to VPN', description: 'GlobalProtect hangs on "connecting" since this morning.', priority: 'high', category: 'network', requester: 'jsmith' });
+  await create({ title: 'Password reset request', description: 'Locked out after too many attempts.', priority: 'medium', category: 'account', requester: 'mlee' });
+  await create({ title: 'Need second monitor', description: 'Requesting a second monitor for my desk.', priority: 'low', category: 'hardware', requester: 'tgarcia' });
+  await create({ title: 'Outlook crashes on startup', description: 'Started after the latest Office update.', priority: 'medium', category: 'software', requester: 'akim' });
+  await update(2, { status: 'in-progress', assignee: 'nbennett', updatedBy: 'nbennett' });
+  await addNote(2, { text: 'Unlocked account in AD, waiting on user to confirm.', author: 'nbennett' });
 }
 
 module.exports = {
   PRIORITIES,
   STATUSES,
+  CATEGORIES,
   backendName: backend.name,
   list,
   get,
   create,
   update,
+  addNote,
   remove,
   reset,
   seed,

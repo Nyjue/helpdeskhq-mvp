@@ -18,7 +18,10 @@ function validate(body, { partial = false } = {}) {
   if (body.status !== undefined && !store.STATUSES.includes(body.status)) {
     errors.push(`status must be one of: ${store.STATUSES.join(', ')}`);
   }
-  for (const field of ['description', 'requester']) {
+  if (body.category !== undefined && !store.CATEGORIES.includes(body.category)) {
+    errors.push(`category must be one of: ${store.CATEGORIES.join(', ')}`);
+  }
+  for (const field of ['description', 'requester', 'assignee', 'updatedBy']) {
     if (body[field] !== undefined && typeof body[field] !== 'string') {
       errors.push(`${field} must be a string`);
     }
@@ -58,6 +61,21 @@ router.patch('/:id', wrap(async (req, res) => {
   const errors = validate(req.body || {}, { partial: true });
   if (errors.length) return res.status(400).json({ errors });
   res.json(await store.update(req.params.id, req.body));
+}));
+
+// POST /api/tickets/:id/notes
+router.post('/:id/notes', wrap(async (req, res) => {
+  const { text, author } = req.body || {};
+  if (typeof text !== 'string' || text.trim() === '') {
+    return res.status(400).json({ errors: ['text is required'] });
+  }
+  if (text.length > 1000) return res.status(400).json({ errors: ['text must be 1000 characters or less'] });
+  if (author !== undefined && typeof author !== 'string') {
+    return res.status(400).json({ errors: ['author must be a string'] });
+  }
+  const ticket = await store.addNote(req.params.id, { text, author });
+  if (!ticket) return res.status(404).json({ errors: ['ticket not found'] });
+  res.status(201).json(ticket);
 }));
 
 // DELETE /api/tickets/:id
