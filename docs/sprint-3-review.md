@@ -39,10 +39,12 @@
 - Writing a regression test for each bug fix
 
 ### What didn't go well
+- **Couldn't deploy to Google Cloud.** Every Google account I have ended up with a closed billing account because of an outstanding balance I couldn't clear, so Cloud Run, Cloud Build and Firestore can't be enabled (`UREQ_PROJECT_BILLING_NOT_OPEN`). I gated the deploy job behind a `DEPLOY_ENABLED` variable so the pipeline stays green, and the setup script is ready to run the moment billing works.
 - Couldn't run a Firestore emulator locally, so the real database is only exercised after deploying
 - Some features grew bigger than planned (the detail drawer especially)
 
 ### What I'd do next
+- Get billing sorted and run `scripts/setup-gcp.sh` to turn on automatic deploys
 - Real login with roles (requester vs technician)
 - Email notifications when a ticket is updated
 - Database-side search for large ticket volumes

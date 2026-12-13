@@ -8,7 +8,7 @@ Built as the final project for my Software Development course across three sprin
 
 | | |
 |---|---|
-| **Live app** | _add your Cloud Run URL here_ |
+| **Live app** | Not deployed: blocked by a Google Cloud billing issue (see [Deployment status](#deployment-status)) |
 | **Jira** | https://nyjue.atlassian.net (project `HEL`) |
 | **Confluence** | _add your space URL here_ |
 
@@ -131,6 +131,17 @@ docker compose up --build
 | `SEED_DATA` | `true` | Set `false` to skip demo tickets (only seeds an empty store) |
 | `APP_VERSION` | `dev` | Commit SHA shown in `/api/health` (set by CI) |
 
+## Deployment status
+
+The app is fully containerized and the deploy pipeline is built, but it **is not live on Google Cloud**. Every Google account I tried has a billing account that Google closed over an outstanding balance, and Cloud Run won't enable without open billing (`UREQ_PROJECT_BILLING_NOT_OPEN`).
+
+What's in place and ready to go once billing works:
+- `scripts/setup-gcp.sh` sets up the project, the deploy service account, Workload Identity Federation, Firestore and the GitHub secrets in one command
+- The `Deploy to Cloud Run` job in CI is gated on the `DEPLOY_ENABLED` repo variable, so it's **skipped** (not failing) until setup runs
+- Lint, tests and the Docker build + container health check run on every PR and push, and all pass
+
+To run it yourself: `npm install && npm start`, or `docker compose up --build`.
+
 ## CI/CD pipeline
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -143,7 +154,7 @@ PR / push ──► Lint + test (with coverage) ──► Build Docker image + h
 
 1. **Lint and test**: ESLint, then 31 tests with a coverage report
 2. **Build Docker image**: builds the image, runs it, checks `/api/health`
-3. **Deploy to Cloud Run** (main only): keyless auth through Workload Identity Federation, deploys from source, then smoke-tests the live URL and posts it in the job summary
+3. **Deploy to Cloud Run** (main only, once `DEPLOY_ENABLED` is set): keyless auth through Workload Identity Federation, deploys from source, then smoke-tests the live URL and posts it in the job summary
 
 `main` is branch-protected, so every change goes through a PR and the pipeline.
 
