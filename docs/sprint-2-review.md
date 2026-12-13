@@ -10,9 +10,9 @@
 | As a developer, I want tests to run on every PR so broken code can't be merged | ✅ CI runs on every PR and push |
 | As a developer, I want more test coverage so I can trust the pipeline | ✅ 9 → 14 tests, ~97% line coverage, coverage report in CI |
 | As a developer, I want the Docker image verified in CI | ✅ CI builds the image, starts the container and checks `/api/health` |
-| As a developer, I want merges to `main` to deploy automatically | ✅ Deploy job runs on push to `main` using `deploy-cloudrun` |
+| As a developer, I want merges to `main` to deploy automatically | ⚠️ Deploy job built (`deploy-cloudrun`), blocked by GCP billing (see Sprint 3) |
 | As a developer, I want deployments to be secure | ✅ Keyless auth with Workload Identity Federation (no JSON keys in GitHub) |
-| As a developer, I want to know a deploy actually worked | ✅ Smoke test hits the live URL after every deploy |
+| As a developer, I want to know a deploy actually worked | ⚠️ Smoke test step built; runs once deploys are unblocked |
 | As a developer, I want GCP setup to be repeatable | ✅ `scripts/setup-gcp.sh` sets up IAM, WIF, Firestore and GitHub secrets |
 
 ### Pipeline

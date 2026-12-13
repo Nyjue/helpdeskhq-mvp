@@ -1,63 +1,98 @@
 # HelpDeskHQ
 
-A lightweight IT help desk ticket tracker. Users submit tickets, and help desk staff can track them from **open** to **in progress** to **closed**.
+[![CI/CD](https://github.com/Nyjue/helpdeskhq-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/Nyjue/helpdeskhq-mvp/actions/workflows/ci.yml)
 
-Built as the final project for my Software Development course (Sprint 1 MVP).
+An IT help desk ticket tracker. Users submit tickets, and technicians assign, work, and close them, with a full activity history on every ticket.
 
-**Live app (Google Cloud Run):** _add your Cloud Run URL here_
-**Jira:** https://nyjue.atlassian.net (project key `HEL`)
-**Confluence:** _add your space URL here_
+Built as the final project for my Software Development course across three sprints.
+
+| | |
+|---|---|
+| **Live app** | Not deployed: blocked by a Google Cloud billing issue (see [Deployment status](#deployment-status)) |
+| **Jira** | https://nyjue.atlassian.net (project `HEL`) |
+| **Confluence** | _add your space URL here_ |
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+![Ticket detail](docs/screenshots/ticket-detail.png)
 
 ---
 
-## Project status: Sprint 1 MVP ✅
+## Features
 
-| Feature | Status |
-|---|---|
-| Submit a ticket (title, description, priority, requester) | ✅ Done |
-| View all tickets, newest first | ✅ Done |
-| Update a ticket's status (open / in progress / closed) | ✅ Done |
-| Filter tickets by status | ✅ Done |
-| Delete a ticket | ✅ Done |
-| Input validation + error messages | ✅ Done |
-| Automated API tests (9 tests) | ✅ Done |
-| Dockerized | ✅ Done |
-| CI with GitHub Actions (tests + Docker build on every PR) | ✅ Done |
-| Deployed to Google Cloud Run | ✅ Done |
-| Persistent database | ⏭️ Sprint 2 (tickets are stored in memory for now and reset on restart) |
-| Login / user roles | ⏭️ Sprint 2 |
-| Automated deploy to Cloud Run from GitHub Actions | ✅ Sprint 2 |
+**Tickets**
+- Create tickets with a title, description, category (hardware, software, network, account, other), priority and requester
+- Edit any field from a slide-out detail panel
+- Move tickets through **Open → In progress → Closed**
+- Assign tickets to a technician, or click **Me** to take one
+- Add notes to a ticket (what you tried, next steps)
+- Automatic activity history for status, assignee and priority changes
+- Delete with confirmation
+
+**Finding work**
+- Search across titles, descriptions, people and ticket numbers (`#12`)
+- Filter by status, priority, category, and assignee (me / unassigned)
+- Sort by newest, oldest, priority or recently updated
+- Stat cards (open, in progress, high-priority open, unassigned, average time to close) that double as one-click filters
+
+**Under the hood**
+- Tickets persist in **Firestore** in production, and in memory for local dev and tests
+- REST API with input validation and clear JSON errors
+- Responsive layout down to phone width; keyboard-friendly (Enter opens a ticket, Esc closes it)
 
 ## Tech stack
 
-- **Backend:** Node.js 20 + Express
-- **Frontend:** Plain HTML, CSS, JavaScript (served by Express)
-- **Testing:** Node's built-in test runner (`node --test`)
-- **Containerization:** Docker
-- **CI:** GitHub Actions
-- **Hosting:** Google Cloud Run
-- **Project management:** Jira (sprints, stories) + Confluence (docs)
+| Layer | Tool |
+|---|---|
+| Backend | Node.js 20, Express |
+| Frontend | HTML, CSS, vanilla JavaScript |
+| Database | Google Cloud Firestore (memory store locally) |
+| Testing | Node's built-in test runner, built-in coverage |
+| Linting | ESLint 9 |
+| Container | Docker |
+| CI/CD | GitHub Actions |
+| Hosting | Google Cloud Run |
+| Auth to GCP | Workload Identity Federation (no stored keys) |
+| Planning / docs | Jira, Confluence |
+
+## Architecture
+
+```
+Browser (public/)  ──HTTP──►  Express app (src/app.js)
+                                 │
+                                 ├── /api/health
+                                 └── /api/tickets  (src/routes/tickets.js: validation)
+                                          │
+                                   Ticket store (src/store/index.js: business logic)
+                                          │
+                          ┌───────────────┴───────────────┐
+                    memory.js (dev/tests)          firestore.js (production)
+```
+
+The store logic (filters, activity history, stats) is separate from storage, so the same code runs against memory or Firestore. `STORAGE=firestore` switches backends.
 
 ## Project structure
 
 ```
-helpdeskhq/
+helpdeskhq-mvp/
 ├── src/
-│   ├── app.js            # Express app setup + routes
-│   ├── server.js         # Starts the server (reads PORT)
-│   ├── store.js          # In-memory ticket storage
-│   └── routes/
-│       └── tickets.js    # /api/tickets endpoints + validation
-├── public/               # Frontend (index.html, styles.css, app.js)
-├── tests/                # API tests
-├── .github/workflows/    # CI pipeline
+│   ├── app.js               # Express app, health check, error handling
+│   ├── server.js            # Starts the server, seeds demo data
+│   ├── routes/tickets.js    # /api/tickets endpoints + validation
+│   └── store/
+│       ├── index.js         # Ticket logic: filters, history, stats
+│       ├── memory.js        # In-memory backend
+│       └── firestore.js     # Firestore backend
+├── public/                  # Frontend (index.html, styles.css, app.js)
+├── tests/                   # 31 API, store and Firestore-backend tests
+├── scripts/setup-gcp.sh     # One-time GCP + GitHub secrets setup
+├── docs/                    # Sprint reviews, screenshots
+├── .github/workflows/ci.yml # CI/CD pipeline
 ├── Dockerfile
 └── docker-compose.yml
 ```
 
-## Setup
-
-### Run locally
+## Run it locally
 
 Requires Node.js 20+.
 
@@ -68,93 +103,131 @@ npm install
 npm start
 ```
 
-Open http://localhost:8080
+Open http://localhost:8080. Data is kept in memory locally and resets when you restart.
 
-### Run the tests
+| Command | What it does |
+|---|---|
+| `npm start` | Start the app |
+| `npm run dev` | Start with auto-restart on file changes |
+| `npm test` | Run the test suite |
+| `npm run test:coverage` | Run tests with a coverage report |
+| `npm run lint` | Lint the code |
 
-```bash
-npm test
-```
-
-### Run with Docker
+### With Docker
 
 ```bash
 docker build -t helpdeskhq .
 docker run -p 8080:8080 helpdeskhq
-```
-
-Or with Compose:
-
-```bash
+# or
 docker compose up --build
 ```
 
-Open http://localhost:8080
+### Environment variables
 
-### Deploy to Google Cloud Run
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `8080` | Port to listen on (Cloud Run sets this) |
+| `STORAGE` | `memory` | `firestore` to use Firestore |
+| `SEED_DATA` | `true` | Set `false` to skip demo tickets (only seeds an empty store) |
+| `APP_VERSION` | `dev` | Commit SHA shown in `/api/health` (set by CI) |
+
+## Deployment status
+
+The app is fully containerized and the deploy pipeline is built, but it **is not live on Google Cloud**. Every Google account I tried has a billing account that Google closed over an outstanding balance, and Cloud Run won't enable without open billing (`UREQ_PROJECT_BILLING_NOT_OPEN`).
+
+What's in place and ready to go once billing works:
+- `scripts/setup-gcp.sh` sets up the project, the deploy service account, Workload Identity Federation, Firestore and the GitHub secrets in one command
+- The `Deploy to Cloud Run` job in CI is gated on the `DEPLOY_ENABLED` repo variable, so it's **skipped** (not failing) until setup runs
+- Lint, tests and the Docker build + container health check run on every PR and push, and all pass
+
+To run it yourself: `npm install && npm start`, or `docker compose up --build`.
+
+## CI/CD pipeline
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+```
+PR / push ──► Lint + test (with coverage) ──► Build Docker image + health check
+                                                          │
+                                   main only ─────────────┴──► Deploy to Cloud Run ──► Smoke test live URL
+```
+
+1. **Lint and test**: ESLint, then 31 tests with a coverage report
+2. **Build Docker image**: builds the image, runs it, checks `/api/health`
+3. **Deploy to Cloud Run** (main only, once `DEPLOY_ENABLED` is set): keyless auth through Workload Identity Federation, deploys from source, then smoke-tests the live URL and posts it in the job summary
+
+`main` is branch-protected, so every change goes through a PR and the pipeline.
+
+### One-time cloud setup
 
 ```bash
 gcloud auth login
-gcloud config set project YOUR_PROJECT_ID
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-gcloud run deploy helpdeskhq --source . --region us-east1 --allow-unauthenticated
+bash scripts/setup-gcp.sh <GCP_PROJECT_ID>
 ```
 
-`--source .` uses Cloud Build to build the Dockerfile, so you don't need Docker installed for the deploy.
+This enables the APIs, creates a deployer service account, sets up Workload Identity Federation for this repo, creates the Firestore database, and saves the GitHub secrets (`GCP_PROJECT_ID`, `WIF_PROVIDER`, `WIF_SERVICE_ACCOUNT`) and the `STORAGE=firestore` variable.
 
 ## API
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/health` | Health check |
-| GET | `/api/tickets` | List tickets (optional `?status=open\|in-progress\|closed`) |
-| GET | `/api/tickets/:id` | Get one ticket |
-| POST | `/api/tickets` | Create a ticket: `{ title, description?, priority?, requester? }` |
-| PATCH | `/api/tickets/:id` | Update fields, e.g. `{ status: "closed" }` |
+| GET | `/api/health` | Status, deployed version and storage backend |
+| GET | `/api/tickets` | List tickets. Query: `status`, `priority`, `category`, `assignee` (empty = unassigned), `q`, `sort` (`newest`, `oldest`, `priority`, `updated`) |
+| GET | `/api/tickets/stats` | Counts by status, priority and category; open high-priority; unassigned; avg resolution hours |
+| GET | `/api/tickets/:id` | Get one ticket with its activity history |
+| POST | `/api/tickets` | Create: `{ title, description?, category?, priority?, requester?, assignee? }` |
+| PATCH | `/api/tickets/:id` | Update any field; include `updatedBy` to credit the change |
+| POST | `/api/tickets/:id/notes` | Add a note: `{ text, author? }` |
 | DELETE | `/api/tickets/:id` | Delete a ticket |
 
-Example:
+Errors always come back as JSON: `{ "errors": ["..."] }` with a 400, 404, 413 or 500 status.
 
 ```bash
 curl -X POST http://localhost:8080/api/tickets \
   -H "Content-Type: application/json" \
-  -d '{"title":"Cannot connect to VPN","priority":"high","requester":"jsmith"}'
+  -d '{"title":"Cannot connect to VPN","priority":"high","category":"network","requester":"jsmith"}'
 ```
 
-## CI/CD pipeline
+## Development process
 
-`.github/workflows/ci.yml` runs on every PR and every push to `main`:
+The project ran as three sprints in Jira:
 
-1. **Run tests**: `npm run test:coverage` (14 tests)
-2. **Build Docker image**: builds the image, starts it, and checks `/api/health`
-3. **Deploy to Cloud Run** (only on `main`): authenticates with Workload Identity Federation (no keys), deploys from source, then smoke-tests the live URL
+| Sprint | Goal | Docs |
+|---|---|---|
+| 1 | MVP: core ticket features, Docker, first deploy | [Sprint 1](docs/sprint-1-review.md) |
+| 2 | CI/CD: automated tests and deployment to Cloud Run | [Sprint 2](docs/sprint-2-review.md) |
+| 3 | Features beyond the MVP, persistence, polish, bug fixes | [Sprint 3](docs/sprint-3-review.md) |
 
-One-time setup: `bash scripts/setup-gcp.sh <GCP_PROJECT_ID>`
-
-See [docs/sprint-2-review.md](docs/sprint-2-review.md) for the Sprint 2 review and retro.
-
-## Git workflow
-
-- `main` is protected. All work happens on feature branches and goes in through pull requests.
-- Branches are named after their Jira work: `feature/HEL-ticket-api`, `feature/HEL-docker`, etc.
-- CI runs the tests and a Docker build on every PR before it's merged.
+**Git workflow**
+- `main` is protected; all work goes through pull requests
+- Branches are named for the Jira work: `feature/HEL-*`, `fix/HEL-*`, `docs/HEL-*`, `chore/HEL-*`
+- The pipeline must pass before merging; merges deploy automatically
 
 ## AI tool usage
 
-AI tools were used throughout development. Here's what each one was used for:
+The course is about using modern development tools, AI included. This is how I used them:
 
 | Tool | What I used it for |
 |---|---|
-| **Claude** | Generated the initial project scaffold, the Express API, input validation, the frontend, the Dockerfile, the test suite and the GitHub Actions workflow. Also drafted this README and the Confluence documentation. |
-| **GitHub Copilot** | _fill in if you use it, e.g. autocomplete while editing in VS Code_ |
+| **Claude** | Generated most of the code across all three sprints: Express API, storage layer, frontend, tests, Dockerfile, GitHub Actions workflow and GCP setup script. Also drafted the README, sprint reviews and Confluence pages. |
+| **GitHub Copilot** | _fill in if you use it_ |
 
-**How I used it responsibly:**
-- I reviewed every file before committing and ran the tests (`npm test`) to confirm behavior.
-- I kept work split into small feature branches and PRs so every AI-assisted change was reviewed on its own.
-- Commits made with AI help include a `Co-Authored-By` trailer so the history shows where AI was involved.
+**How I worked with it**
+- Every change went through its own branch and PR, so each AI-assisted change was reviewed and tested by the pipeline before merging
+- Commits made with AI help include a `Co-Authored-By` trailer, so the history shows where AI was involved
+- I ran the app, deployed it, and checked it in the browser myself
 
-**What AI got wrong / what I had to fix:**
-- The first test script used `node --test tests/`, which fails on Node 22 (it treats the folder as a file). I changed it to `node --test`, which finds `*.test.js` files automatically.
+**Where AI got it wrong or needed fixing**
+- The first test script (`node --test tests/`) failed on Node 22 and had to be changed to `node --test`
+- The first version of the redesigned dashboard overflowed off-screen on phones; fixed with `min-width: 0` on the grid columns
+- The activity count first counted automatic status changes as "comments"; fixed by tagging entries as `event` or `note`
+- Edge cases (malformed JSON, repeated query params) crashed with a 500 until they were caught in testing and fixed in `fix/HEL-bug-fixes`
+
+## Known limitations / future work
+
+- No login: "You are" is a name field, not real authentication
+- No email notifications to requesters
+- Search filters in the app rather than in the database, which is fine for a help desk's volume but wouldn't scale to very large datasets
 
 ## Author
 
