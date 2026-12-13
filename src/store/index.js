@@ -15,10 +15,55 @@ function now() {
   return new Date().toISOString();
 }
 
-async function list({ status } = {}) {
+const SORTS = ['newest', 'oldest', 'priority', 'updated'];
+const PRIORITY_RANK = { high: 3, medium: 2, low: 1 };
+
+const sorters = {
+  newest: (a, b) => b.id - a.id,
+  oldest: (a, b) => a.id - b.id,
+  priority: (a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || b.id - a.id,
+  updated: (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+};
+
+async function list({ status, priority, category, assignee, q, sort = 'newest' } = {}) {
   let result = await backend.all();
   if (status) result = result.filter((t) => t.status === status);
-  return result.sort((a, b) => b.id - a.id); // newest first
+  if (priority) result = result.filter((t) => t.priority === priority);
+  if (category) result = result.filter((t) => (t.category || 'other') === category);
+  if (assignee !== undefined) {
+    // assignee= (empty) means unassigned
+    result = result.filter((t) => (t.assignee || '') === assignee);
+  }
+  if (q) {
+    const needle = q.toLowerCase();
+    result = result.filter((t) =>
+      [t.title, t.description, t.requester, t.assignee, `#${t.id}`]
+        .filter(Boolean)
+        .some((field) => field.toLowerCase().includes(needle))
+    );
+  }
+  return result.sort(sorters[sort] || sorters.newest);
+}
+
+async function stats() {
+  const all = await backend.all();
+  const count = (key, values) =>
+    Object.fromEntries(values.map((v) => [v, all.filter((t) => (t[key] || 'other') === v).length]));
+
+  const closed = all.filter((t) => t.status === 'closed' && t.closedAt);
+  const avgHours = closed.length
+    ? closed.reduce((sum, t) => sum + (new Date(t.closedAt) - new Date(t.createdAt)), 0) / closed.length / 36e5
+    : null;
+
+  return {
+    total: all.length,
+    byStatus: count('status', STATUSES),
+    byPriority: count('priority', PRIORITIES),
+    byCategory: count('category', CATEGORIES),
+    openHighPriority: all.filter((t) => t.status !== 'closed' && t.priority === 'high').length,
+    unassigned: all.filter((t) => t.status !== 'closed' && !t.assignee).length,
+    avgResolutionHours: avgHours === null ? null : Math.round(avgHours * 10) / 10,
+  };
 }
 
 async function get(id) {
@@ -116,8 +161,10 @@ module.exports = {
   PRIORITIES,
   STATUSES,
   CATEGORIES,
+  SORTS,
   backendName: backend.name,
   list,
+  stats,
   get,
   create,
   update,

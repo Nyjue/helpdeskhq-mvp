@@ -32,13 +32,25 @@ function validate(body, { partial = false } = {}) {
 // Express 4 doesn't catch errors from async handlers, so pass them to next()
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-// GET /api/tickets?status=open
+// GET /api/tickets?status=open&priority=high&category=network&assignee=nbennett&q=vpn&sort=priority
 router.get('/', wrap(async (req, res) => {
-  const { status } = req.query;
-  if (status && !store.STATUSES.includes(status)) {
-    return res.status(400).json({ errors: [`status must be one of: ${store.STATUSES.join(', ')}`] });
-  }
-  res.json(await store.list({ status }));
+  const { status, priority, category, assignee, q, sort } = req.query;
+  const checks = [
+    ['status', status, store.STATUSES],
+    ['priority', priority, store.PRIORITIES],
+    ['category', category, store.CATEGORIES],
+    ['sort', sort, store.SORTS],
+  ];
+  const errors = checks
+    .filter(([, value, allowed]) => value && !allowed.includes(value))
+    .map(([name, , allowed]) => `${name} must be one of: ${allowed.join(', ')}`);
+  if (errors.length) return res.status(400).json({ errors });
+  res.json(await store.list({ status, priority, category, assignee, q, sort }));
+}));
+
+// GET /api/tickets/stats  (must come before /:id)
+router.get('/stats', wrap(async (req, res) => {
+  res.json(await store.stats());
 }));
 
 // GET /api/tickets/:id

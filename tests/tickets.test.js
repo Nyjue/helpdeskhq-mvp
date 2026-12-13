@@ -146,3 +146,40 @@ test('POST /api/tickets/:id/notes validates input and ticket', async () => {
   assert.equal((await request('/tickets/1/notes', { method: 'POST', body: JSON.stringify({ text: '  ' }) })).status, 400);
   assert.equal((await request('/tickets/99/notes', { method: 'POST', body: JSON.stringify({ text: 'hi' }) })).status, 404);
 });
+
+test('GET /api/tickets supports search, filters and sorting', async () => {
+  await store.create({ title: 'VPN keeps dropping', priority: 'low', category: 'network' });
+  await store.create({ title: 'New laptop', priority: 'high', category: 'hardware', assignee: 'mlee' });
+  await store.create({ title: 'Wi-Fi slow', description: 'vpn is fine though', priority: 'medium', category: 'network' });
+
+  const search = await request('/tickets?q=VPN');
+  assert.deepEqual(search.body.map((t) => t.id), [3, 1], 'searches title and description, case-insensitive');
+
+  const byPriority = await request('/tickets?sort=priority');
+  assert.deepEqual(byPriority.body.map((t) => t.priority), ['high', 'medium', 'low']);
+
+  const network = await request('/tickets?category=network&sort=oldest');
+  assert.deepEqual(network.body.map((t) => t.id), [1, 3]);
+
+  const mine = await request('/tickets?assignee=mlee');
+  assert.equal(mine.body.length, 1);
+
+  const unassigned = await request('/tickets?assignee=');
+  assert.equal(unassigned.body.length, 2);
+
+  assert.equal((await request('/tickets?sort=random')).status, 400);
+});
+
+test('GET /api/tickets/stats summarizes tickets', async () => {
+  await store.create({ title: 'A', priority: 'high' });
+  await store.create({ title: 'B', priority: 'low', assignee: 'mlee' });
+  await store.update(2, { status: 'closed' });
+
+  const res = await request('/tickets/stats');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.total, 2);
+  assert.equal(res.body.byStatus.closed, 1);
+  assert.equal(res.body.openHighPriority, 1);
+  assert.equal(res.body.unassigned, 1);
+  assert.equal(typeof res.body.avgResolutionHours, 'number');
+});
