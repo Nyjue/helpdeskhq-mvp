@@ -85,6 +85,7 @@ gh secret set GCP_PROJECT_ID --repo "$REPO" --body "$PROJECT_ID"
 gh secret set WIF_PROVIDER --repo "$REPO" --body "$WIF_PROVIDER"
 gh secret set WIF_SERVICE_ACCOUNT --repo "$REPO" --body "$SA_EMAIL"
 gh variable set STORAGE --repo "$REPO" --body "firestore"
+gh variable set DEPLOY_ENABLED --repo "$REPO" --body "true"
 
 echo ""
 echo "All set. Every merge to main will now deploy to Cloud Run automatically."
