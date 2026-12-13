@@ -26,41 +26,44 @@ function validate(body, { partial = false } = {}) {
   return errors;
 }
 
+// Express 4 doesn't catch errors from async handlers, so pass them to next()
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 // GET /api/tickets?status=open
-router.get('/', (req, res) => {
+router.get('/', wrap(async (req, res) => {
   const { status } = req.query;
   if (status && !store.STATUSES.includes(status)) {
     return res.status(400).json({ errors: [`status must be one of: ${store.STATUSES.join(', ')}`] });
   }
-  res.json(store.list({ status }));
-});
+  res.json(await store.list({ status }));
+}));
 
 // GET /api/tickets/:id
-router.get('/:id', (req, res) => {
-  const ticket = store.get(req.params.id);
+router.get('/:id', wrap(async (req, res) => {
+  const ticket = await store.get(req.params.id);
   if (!ticket) return res.status(404).json({ errors: ['ticket not found'] });
   res.json(ticket);
-});
+}));
 
 // POST /api/tickets
-router.post('/', (req, res) => {
+router.post('/', wrap(async (req, res) => {
   const errors = validate(req.body || {});
   if (errors.length) return res.status(400).json({ errors });
-  res.status(201).json(store.create(req.body));
-});
+  res.status(201).json(await store.create(req.body));
+}));
 
 // PATCH /api/tickets/:id
-router.patch('/:id', (req, res) => {
-  if (!store.get(req.params.id)) return res.status(404).json({ errors: ['ticket not found'] });
+router.patch('/:id', wrap(async (req, res) => {
+  if (!(await store.get(req.params.id))) return res.status(404).json({ errors: ['ticket not found'] });
   const errors = validate(req.body || {}, { partial: true });
   if (errors.length) return res.status(400).json({ errors });
-  res.json(store.update(req.params.id, req.body));
-});
+  res.json(await store.update(req.params.id, req.body));
+}));
 
 // DELETE /api/tickets/:id
-router.delete('/:id', (req, res) => {
-  if (!store.remove(req.params.id)) return res.status(404).json({ errors: ['ticket not found'] });
+router.delete('/:id', wrap(async (req, res) => {
+  if (!(await store.remove(req.params.id))) return res.status(404).json({ errors: ['ticket not found'] });
   res.status(204).end();
-});
+}));
 
 module.exports = router;

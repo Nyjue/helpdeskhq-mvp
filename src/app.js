@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const ticketRoutes = require('./routes/tickets');
+const store = require('./store');
 
 const app = express();
 
@@ -13,6 +14,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     service: 'helpdeskhq',
     version: (process.env.APP_VERSION || 'dev').slice(0, 7),
+    storage: store.backendName,
     time: new Date().toISOString(),
   });
 });
@@ -22,6 +24,13 @@ app.use('/api/tickets', ticketRoutes);
 // Fallback for unknown API routes
 app.use('/api', (req, res) => {
   res.status(404).json({ errors: ['route not found'] });
+});
+
+// Errors thrown from route handlers (e.g. database down) end up here
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ errors: ['something went wrong on our end'] });
 });
 
 module.exports = app;
