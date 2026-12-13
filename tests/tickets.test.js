@@ -183,3 +183,10 @@ test('GET /api/tickets/stats summarizes tickets', async () => {
   assert.equal(res.body.unassigned, 1);
   assert.equal(typeof res.body.avgResolutionHours, 'number');
 });
+
+test('notes are typed so the UI can tell people notes from activity events', async () => {
+  await store.create({ title: 'Printer jammed' });
+  await store.update(1, { status: 'in-progress', updatedBy: 'mlee' });
+  const t = await store.addNote(1, { text: 'On my way', author: 'mlee' });
+  assert.deepEqual(t.notes.map((n) => n.type), ['event', 'event', 'note']);
+});

@@ -71,8 +71,9 @@ async function get(id) {
   return backend.get(id);
 }
 
-function note(text, author = 'system') {
-  return { text, author, createdAt: now() };
+// type 'event' = automatic activity entry, 'note' = something a person wrote
+function note(text, author = 'system', type = 'event') {
+  return { type, text, author, createdAt: now() };
 }
 
 async function create({
@@ -133,7 +134,7 @@ async function addNote(id, { text, author = '' }) {
   const ticket = await get(id);
   if (!ticket) return null;
   ticket.notes = ticket.notes || [];
-  ticket.notes.push(note(text.trim(), author.trim() || 'anonymous'));
+  ticket.notes.push(note(text.trim(), author.trim() || 'anonymous', 'note'));
   ticket.updatedAt = now();
   return backend.save(ticket);
 }
